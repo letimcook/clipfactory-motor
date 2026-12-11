@@ -126,41 +126,74 @@ def main():
         p["ia"] = "local"
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(MOCDEW), str(Path(__file__).parent)]),
            "PYTHONUNBUFFERED": "1"}
-    with open(SAIDA / "motor.log", "w", encoding="utf-8") as log:
+    blocos = p.pop("blocos", None)
+    if not blocos:                                   # um só bloco: saída na raiz, como sempre
+        codigo = processar(p, pasta, SAIDA, env, tempos, desloc)
+        empacotar([(SAIDA, pasta, "")])
+        print(f"trabalho terminou com código {codigo} em {round(time.time() - t0)} s")  # só isto no registo público
+        return 0 if codigo == 0 else 1
+    # vários blocos do MESMO ficheiro (live reencaminhada): uma descarga, os blocos um a seguir ao outro.
+    # Saída por bloco em b<i>/ (nuvem.json, motor.log, clips/); um bloco que falha não pára os outros.
+    partes, codigos = [], []
+    for i, b in enumerate(blocos):
+        sub, pasta_b = SAIDA / f"b{i}", TRAB / f"b{i}" / "clips"
+        sub.mkdir(parents=True, exist_ok=True)
+        pb = {**p, "inicio": hms(b["inicio"]), "fim": hms(b["fim"])}
+        tb = {"descarga_s": tempos["descarga_s"] if i == 0 else 0}
+        codigos.append(processar(pb, pasta_b, sub, env, tb, desloc))
+        partes.append((sub, pasta_b, f"b{i}/"))
+        for lixo in ("source.mp4", "audio.wav"):      # poupa disco do runner entre blocos
+            for f in pasta_b.rglob(lixo):
+                f.unlink(missing_ok=True)
+    empacotar(partes)
+    ok = sum(1 for c in codigos if c == 0)
+    print(f"trabalho terminou: {ok}/{len(codigos)} blocos bem em {round(time.time() - t0)} s")
+    return 0 if ok else 1
+
+
+def processar(p, pasta, saida, env, tempos, desloc):
+    """Um bloco: Mocdew (selecção + corte) → acabamento @ceejaro → prévias → nuvem.json. Devolve o código."""
+    t0 = time.time()
+    with open(saida / "motor.log", "w", encoding="utf-8") as log:
         r = subprocess.run([sys.executable, "-c", "import sys; from clipper.cli import main; sys.exit(main(sys.argv[1:]))",
                             *argumentos(p, pasta)], cwd=TRAB, env=env, stdout=log, stderr=subprocess.STDOUT)
-    segundos = round(time.time() - t0)
-    tempos["mocdew_s"] = segundos - tempos["descarga_s"]
+    tempos["mocdew_s"] = round(time.time() - t0)
     t1 = time.time()
     # acabamento @ceejaro (caixa de contexto, legendas palavra a palavra, faixa central, crédito); nunca bloqueia
     if r.returncode == 0 and p.get("acabamento", "ceejaro") and (pasta / "clips.json").exists():
         try:
             sys.path.insert(0, str(Path(__file__).parent))
             from acabamento import acabar
-            with open(SAIDA / "acabamento.log", "w", encoding="utf-8") as lg:
+            with open(saida / "acabamento.log", "w", encoding="utf-8") as lg:
                 import contextlib
                 with contextlib.redirect_stdout(lg):
                     acabar(pasta, p.get("canal") or "", p.get("titulo_fonte") or "")
         except Exception as e:  # noqa: BLE001
-            (SAIDA / "acabamento_erro.txt").write_text(repr(e)[:2000], encoding="utf-8")
+            (saida / "acabamento_erro.txt").write_text(repr(e)[:2000], encoding="utf-8")
     tempos["acabamento_s"] = round(time.time() - t1)
     t1 = time.time()
     previas(pasta)
     tempos["previas_s"] = round(time.time() - t1)
-    (SAIDA / "nuvem.json").write_text(json.dumps({"codigo": r.returncode, "segundos": segundos, "tempos": tempos,
+    segundos = sum(v for v in tempos.values() if isinstance(v, (int, float)))
+    (saida / "nuvem.json").write_text(json.dumps({"codigo": r.returncode, "segundos": segundos, "tempos": tempos,
                                                   "deslocamento": desloc, "trabalho": p.get("trabalho", "")}),
                                       encoding="utf-8")
+    return r.returncode
+
+
+def empacotar(partes):
+    """partes: [(pasta de saída, pasta dos clips, prefixo no tar)] → saida.bin cifrado."""
     with tarfile.open(TRAB / "saida.tar", "w") as t:
-        for f in SAIDA.iterdir():
-            t.add(f, arcname=f.name)
-        if pasta.exists():
-            for f in pasta.rglob("*"):
-                if f.is_file() and f.suffix in (".mp4", ".json", ".csv", ".txt", ".srt", ".ass", ".jpg", ".png", ".log") \
-                        and f.name not in ("audio.wav", "source.mp4") and f.stat().st_size < 400 * 1024 * 1024:
-                    t.add(f, arcname="clips/" + str(f.relative_to(pasta)).replace("\\", "/"))
+        for saida, pasta, pre in partes:
+            for f in saida.iterdir():
+                if f.is_file():
+                    t.add(f, arcname=pre + f.name)
+            if pasta.exists():
+                for f in pasta.rglob("*"):
+                    if f.is_file() and f.suffix in (".mp4", ".json", ".csv", ".txt", ".srt", ".ass", ".jpg", ".png", ".log") \
+                            and f.name not in ("audio.wav", "source.mp4") and f.stat().st_size < 400 * 1024 * 1024:
+                        t.add(f, arcname=pre + "clips/" + str(f.relative_to(pasta)).replace("\\", "/"))
     (RAIZ / "saida.bin").write_bytes(openssl(["-e", "-salt"], (TRAB / "saida.tar").read_bytes()))
-    print(f"trabalho terminou com código {r.returncode} em {segundos} s")  # só isto fica no registo público
-    return 0 if r.returncode == 0 else 1
 
 
 if __name__ == "__main__":
