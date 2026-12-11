@@ -84,7 +84,9 @@ def main():
     TRAB.mkdir(exist_ok=True)
     SAIDA.mkdir(exist_ok=True)
     pacote = json.loads(gzip.decompress(openssl(["-d"], base64.b64decode(os.environ["CF_PACOTE"]))))
-    p = {"desempenho": "normal", **perfil(pacote.get("perfil")), **pacote}   # normal: Whisper maior + CED-tiny
+    p = {"desempenho": "normal", **perfil(pacote.get("perfil")), **pacote}
+    if not str(p.get("fonte", "")).startswith("tg:"):
+        p.pop("tg", None)                                      # credenciais só servem à fonte do Telegram
     # o Mocdew lê ./campaigns/<nome>.yaml a partir da pasta corrente: escreve-se em JSON (YAML válido)
     if p.get("campanha"):
         (TRAB / "campaigns").mkdir(exist_ok=True)
@@ -93,7 +95,19 @@ def main():
     t0 = time.time()
     tempos = {}
     desloc = 0.0
-    if p.get("fonte", "").startswith("http") and p.get("inicio") not in (None, ""):
+    if str(p.get("fonte", "")).startswith("tg:"):
+        # vídeo reencaminhado no Telegram: descarrega o ficheiro inteiro; inicio/fim já são do próprio ficheiro
+        sys.path.insert(0, str(Path(__file__).parent))
+        from telegrama import descarregar_tg
+        try:
+            p["fonte"] = str(descarregar_tg(p.pop("tg", {}), p["fonte"], TRAB / "fonte.mp4"))
+        except Exception as e:  # noqa: BLE001
+            (SAIDA / "descarga_erro.txt").write_text(repr(e)[:2000], encoding="utf-8")
+            p["fonte"] = ""
+        if segundos_de(p.get("fim") or 0) <= 0:          # duração desconhecida: o vídeo inteiro
+            p.pop("inicio", None)
+            p.pop("fim", None)
+    elif p.get("fonte", "").startswith("http") and p.get("inicio") not in (None, ""):
         # só a janela, segmentos HLS em paralelo (motor/descarregar.py); o Mocdew trabalha sobre o ficheiro local
         sys.path.insert(0, str(Path(__file__).parent))
         from descarregar import descarregar
