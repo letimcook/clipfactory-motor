@@ -34,6 +34,17 @@ def openssl(args, dados):
     return r.stdout
 
 
+def segundos_de(v):
+    if isinstance(v, (int, float)):
+        return float(v)
+    return float(sum(float(x) * 60 ** i for i, x in enumerate(reversed(str(v).split(":")))))
+
+
+def hms(s):
+    s = max(0, int(round(s)))
+    return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
 def perfil(nome):
     """Valores por omissão do perfil de edição (perfis/<nome>.json); o pacote sobrepõe-se."""
     f = PERFIS / f"{nome or 'auto'}.json"
@@ -73,28 +84,46 @@ def main():
     TRAB.mkdir(exist_ok=True)
     SAIDA.mkdir(exist_ok=True)
     pacote = json.loads(gzip.decompress(openssl(["-d"], base64.b64decode(os.environ["CF_PACOTE"]))))
-    p = {**perfil(pacote.get("perfil")), **pacote}
+    p = {"desempenho": "normal", **perfil(pacote.get("perfil")), **pacote}   # normal: Whisper maior + CED-tiny
     # o Mocdew lê ./campaigns/<nome>.yaml a partir da pasta corrente: escreve-se em JSON (YAML válido)
     if p.get("campanha"):
         (TRAB / "campaigns").mkdir(exist_ok=True)
         (TRAB / "campaigns" / "campanha.yaml").write_text(json.dumps(p["campanha"], ensure_ascii=False), encoding="utf-8")
     pasta = TRAB / "clips"
     t0 = time.time()
+    tempos = {}
+    desloc = 0.0
+    if p.get("fonte", "").startswith("http") and p.get("inicio") not in (None, ""):
+        # só a janela, segmentos HLS em paralelo (motor/descarregar.py); o Mocdew trabalha sobre o ficheiro local
+        sys.path.insert(0, str(Path(__file__).parent))
+        from descarregar import descarregar
+        ini, fim = segundos_de(p["inicio"]), segundos_de(p["fim"])
+        try:
+            local, desloc = descarregar(p["fonte"], ini, fim, TRAB / "fonte.mp4", int(p.get("altura_max", 1080)))
+            p["fonte"], p["inicio"], p["fim"] = str(local), hms(ini - desloc), hms(fim - desloc)
+        except Exception as e:  # noqa: BLE001 — sem o atalho, o Mocdew descarrega pelo caminho normal
+            (SAIDA / "descarga_erro.txt").write_text(repr(e)[:2000], encoding="utf-8")
+            desloc = 0.0
+    tempos["descarga_s"] = round(time.time() - t0)
     env = {**os.environ, "PYTHONPATH": str(MOCDEW), "PYTHONUNBUFFERED": "1"}
     with open(SAIDA / "motor.log", "w", encoding="utf-8") as log:
         r = subprocess.run([sys.executable, "-c", "import sys; from clipper.cli import main; sys.exit(main(sys.argv[1:]))",
                             *argumentos(p, pasta)], cwd=TRAB, env=env, stdout=log, stderr=subprocess.STDOUT)
     segundos = round(time.time() - t0)
+    tempos["mocdew_s"] = segundos - tempos["descarga_s"]
+    t1 = time.time()
     previas(pasta)
-    (SAIDA / "nuvem.json").write_text(json.dumps({"codigo": r.returncode, "segundos": segundos,
-                                                  "trabalho": p.get("trabalho", "")}), encoding="utf-8")
+    tempos["previas_s"] = round(time.time() - t1)
+    (SAIDA / "nuvem.json").write_text(json.dumps({"codigo": r.returncode, "segundos": segundos, "tempos": tempos,
+                                                  "deslocamento": desloc, "trabalho": p.get("trabalho", "")}),
+                                      encoding="utf-8")
     with tarfile.open(TRAB / "saida.tar", "w") as t:
         for f in SAIDA.iterdir():
             t.add(f, arcname=f.name)
         if pasta.exists():
             for f in pasta.rglob("*"):
                 if f.is_file() and f.suffix in (".mp4", ".json", ".csv", ".txt", ".srt", ".ass", ".jpg", ".png", ".log") \
-                        and f.name not in ("audio.wav",) and f.stat().st_size < 400 * 1024 * 1024:
+                        and f.name not in ("audio.wav", "source.mp4") and f.stat().st_size < 400 * 1024 * 1024:
                     t.add(f, arcname="clips/" + str(f.relative_to(pasta)).replace("\\", "/"))
     (RAIZ / "saida.bin").write_bytes(openssl(["-e", "-salt"], (TRAB / "saida.tar").read_bytes()))
     print(f"trabalho terminou com código {r.returncode} em {segundos} s")  # só isto fica no registo público
