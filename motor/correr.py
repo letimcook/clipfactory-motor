@@ -122,7 +122,10 @@ def main():
             (SAIDA / "descarga_erro.txt").write_text(repr(e)[:2000], encoding="utf-8")
             desloc = 0.0
     tempos["descarga_s"] = round(time.time() - t0)
-    env = {**os.environ, "PYTHONPATH": str(MOCDEW), "PYTHONUNBUFFERED": "1"}
+    if p.get("selecao") == "local":          # perfil com selecção sem IA: a IA externa só dá os títulos
+        p["ia"] = "local"
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(MOCDEW), str(Path(__file__).parent)]),
+           "PYTHONUNBUFFERED": "1"}
     with open(SAIDA / "motor.log", "w", encoding="utf-8") as log:
         r = subprocess.run([sys.executable, "-c", "import sys; from clipper.cli import main; sys.exit(main(sys.argv[1:]))",
                             *argumentos(p, pasta)], cwd=TRAB, env=env, stdout=log, stderr=subprocess.STDOUT)
