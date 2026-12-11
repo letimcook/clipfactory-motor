@@ -21,8 +21,9 @@ jobs:
           yt-dlp --no-warnings -J "${{ inputs.yt }}" | python3 -c "import json,sys; d=json.load(sys.stdin); print('YT metadados OK', d.get('duration'), len(d.get('formats',[])), 'formatos')"
           yt-dlp --no-warnings -f "bv*[height<=1080]+ba/b" --download-sections "*0-5" -o yt.mp4 "${{ inputs.yt }}" && ls -la yt.mp4
       - name: Twitch
-        if: inputs.tw != ''
         continue-on-error: true
         run: |
-          yt-dlp --no-warnings -J "${{ inputs.tw }}" | python3 -c "import json,sys; d=json.load(sys.stdin); print('TW metadados OK', d.get('duration'))"
-          yt-dlp --no-warnings --download-sections "*0-5" -o tw.mp4 "${{ inputs.tw }}" && ls -la tw.mp4
+          for c in ludwig kaicenat xqc; do yt-dlp --no-warnings --flat-playlist -I 1:1 --print url "https://www.twitch.tv/$c/videos?filter=archives&sort=time" || true; done | tee vods.txt
+          V=$(grep -m1 -oE "https://www.twitch.tv/videos/[0-9]+" vods.txt || true); echo "VOD=$V"
+          [ -n "$V" ] && yt-dlp --no-warnings -J "$V" | python3 -c "import json,sys; d=json.load(sys.stdin); print('TW metadados OK', d.get('duration'))"
+          [ -n "$V" ] && yt-dlp --no-warnings -f "best[height<=1080]" --download-sections "*0-5" -o tw.mp4 "$V" && ls -la tw.mp4
