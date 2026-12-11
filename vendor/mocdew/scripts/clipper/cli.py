@@ -488,6 +488,10 @@ def cmd_run(a) -> int:
                 write_json(f / "judged.json", report)
             write_json(f / "moments.json", moments)
             a.clips = n
+            if not moments:            # ClipFactory: nada acima do piso de qualidade -> zero clips, sem erro
+                print("DONE: 0 clips (nothing above the quality floor)", flush=True)
+                ok += 1
+                continue
             _finish_render(f, moments, cfg, a)
             ok += 1
         except ClipperError as e:

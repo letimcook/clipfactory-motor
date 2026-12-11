@@ -91,6 +91,9 @@ def main():
     if p.get("campanha"):
         (TRAB / "campaigns").mkdir(exist_ok=True)
         (TRAB / "campaigns" / "campanha.yaml").write_text(json.dumps(p["campanha"], ensure_ascii=False), encoding="utf-8")
+    # definições finas do Mocdew (aperto de pausas, piso de qualidade): ./clipper.yaml, escrito em JSON
+    if p.get("clipper"):
+        (TRAB / "clipper.yaml").write_text(json.dumps(p["clipper"], ensure_ascii=False), encoding="utf-8")
     pasta = TRAB / "clips"
     t0 = time.time()
     tempos = {}

@@ -446,6 +446,15 @@ def render_clips(meta: dict, moments: list[dict], words: list[dict], folder: Pat
         keeps = [k for g in groups for k in g]
         dur = kept_seconds(keeps)
         spans = (m.get("segments") or [[m["start"], m["end"]]]) + ([m["cold_open"]] if m.get("cold_open") else [])
+        # ClipFactory: em streams IRL a acção (gritos, multidão, música) não vem transcrita e o corte de pausas
+        # destrói o momento (44 s -> 5 s). Se o aperto tirar demasiado, renderiza a janela inteira, sem cortes.
+        bruto = sum(b - a for a, b in spans)
+        lim = float((cfg.get("tighten") or {}).get("max_cut_share", 0.2))
+        if bruto > 0 and (bruto - dur > lim * bruto or dur < 0.8 * float(cfg.get("min_seconds", 0))):
+            ordem = ([m["cold_open"]] if m.get("cold_open") else []) + (m.get("segments") or [[m["start"], m["end"]]])
+            groups = [snap_keeps([(float(a), float(b))], fps) for a, b in ordem]
+            keeps = [k for g in groups for k in g]
+            dur = kept_seconds(keeps)
         cut = sum(b - a for a, b in spans) - dur
         co_dur = kept_seconds(groups[0]) if m.get("cold_open") else 0.0
         loop = bool(m.get("loop"))

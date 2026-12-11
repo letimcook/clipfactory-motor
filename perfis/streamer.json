@@ -1,1 +1,15 @@
-{"reframe": "face", "min_s": 15, "max_s": 50, "titulo_topo": "on", "zoom": "auto"}
+{
+ "reframe": "face",
+ "min_s": 20,
+ "max_s": 60,
+ "titulo_topo": "on",
+ "zoom": "off",
+ "clipper": {
+  "min_score": 6.5,
+  "tighten": {
+   "max_pause": 1.5,
+   "protect_first_seconds": 2,
+   "max_cut_share": 0.2
+  }
+ }
+}

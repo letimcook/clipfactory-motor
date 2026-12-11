@@ -1067,10 +1067,26 @@ def call_llm(prompt: str, cfg: dict, provider: str) -> str:
     body = {"model": model, "temperature": float(ai.get("temperature", 0.4)),
             "messages": [{"role": "system", "content": "You return only valid JSON."},
                          {"role": "user", "content": prompt}]}
-    try:
-        r = requests.post(f"{base}/chat/completions", headers=headers, json=body, timeout=180)
-    except requests.RequestException as e:
-        raise ClipperError(f"Couldn't reach {provider}: {e}")
+    if "gpt-oss" in model:
+        body["reasoning_effort"] = "low"   # ClipFactory: menos tokens de raciocínio, menos respostas vazias
+    import time as _time
+    r = None
+    for tentativa in range(8):
+        try:
+            r = requests.post(f"{base}/chat/completions", headers=headers, json=body, timeout=180)
+        except requests.RequestException as e:
+            if tentativa == 7:
+                raise ClipperError(f"Couldn't reach {provider}: {e}")
+            _time.sleep(10)
+            continue
+        if r.status_code != 429 and r.status_code < 500:
+            break
+        # ClipFactory: limite por minuto (vários trabalhos em paralelo partilham a quota) -> esperar e repetir
+        m = re.search(r"try again in ([\d.]+)(ms|s)", r.text or "")
+        espera = float(r.headers.get("retry-after") or 0) or (
+            (float(m.group(1)) / (1000 if m.group(2) == "ms" else 1)) if m else 20.0)
+        log(f"{provider} HTTP {r.status_code}; waiting {min(espera + 2, 65):.0f}s and retrying.")
+        _time.sleep(min(espera + 2, 65))
     if r.status_code == 404:
         raise ClipperError(f"{provider} says model '{model}' doesn't exist. Set ai.model in clipper.yaml "
                            "to a current model name from the provider's model list.")
@@ -1508,13 +1524,25 @@ def pick_moments(transcript: dict, loud: dict, cfg: dict, n: int, mode: str,
     mode = (mode or "heuristic").lower()
     if mode == "heuristic":
         return heuristic_pick(transcript, loud, cfg, n, signals, topics)
-    try:
-        if selection_style(cfg) == "judge":
-            return judge_pick(transcript, loud, cfg, n, mode, signals=signals, topics=topics, report=report)
-        return llm_pick(transcript, loud, cfg, n, mode, signals=signals)
-    except ValueError as e:
-        log(f"AI selection failed ({e}); using the no-AI heuristic instead.")
-        return heuristic_pick(transcript, loud, cfg, n, signals, topics)
+    # ClipFactory: se o fornecedor falhar (quota, rede), tenta o outro antes da heurística; nunca mata o trabalho
+    tentar = [mode] + [o for o in ("groq", "gemini") if o != mode and os.environ.get(PROVIDERS[o]["key_env"])]
+    for prov in tentar:
+        try:
+            if selection_style(cfg) == "judge":
+                res = judge_pick(transcript, loud, cfg, n, prov, signals=signals, topics=topics, report=report)
+            else:
+                res = llm_pick(transcript, loud, cfg, n, prov, signals=signals)
+            # ClipFactory: piso de qualidade; melhor nenhum clip do que um clip fraco (score 0-10 da IA)
+            piso = float(cfg.get("min_score") or 0)
+            fracos = [m for m in res if float(m.get("score") or 0) < piso]
+            if fracos:
+                log(f"Dropping {len(fracos)} clip(s) under the quality floor {piso}: "
+                    + ", ".join(f"{m.get('title', '?')} [{m.get('score')}]" for m in fracos))
+            return [m for m in res if float(m.get("score") or 0) >= piso]
+        except (ValueError, ClipperError) as e:
+            log(f"AI selection with {prov} failed ({e}); trying the next option.")
+    log("Every AI option failed; using the no-AI heuristic instead.")
+    return heuristic_pick(transcript, loud, cfg, n, signals, topics)
 
 
 def load_moments(path: Path) -> list[dict]:
