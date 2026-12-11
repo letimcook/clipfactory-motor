@@ -1,0 +1,439 @@
+# =====================================================================
+# Clipsmith - default settings
+# =====================================================================
+# Don't edit this file (plugin updates replace it). To change a setting,
+# create a file called "clipper.yaml" in the folder where you run the
+# clipper and copy only the lines you want to change. Example:
+#
+#   min_seconds: 15
+#   reframe: split
+#   captions:
+#     font_size: 90
+#
+# Campaign files (./campaigns/<name>.yaml) override both.
+# =====================================================================
+
+# What kind of content you clip. Used as a hint when picking moments.
+# Examples: podcast, gaming, interview, finance, fitness, comedy, sports
+niche: podcast
+
+# ---------------------------------------------------------------------
+# Performance: auto, lite or normal
+# ---------------------------------------------------------------------
+# lite = lighter settings for weak computers (old or cheap laptops):
+#   whisper_model base, whisper_beam_size 1, fewer Whisper threads,
+#   low process priority (the PC stays usable), 720p downloads,
+#   face.sample_every 1.0 with the simple face detector (face.detector haar),
+#   a hardware video encoder when one works
+#   (video.encoder auto, else libx264 with preset superfast), and no
+#   audio-event model or motion signal (signals.audio_events / motion off),
+#   and no zoom punch-ins (zoom_punch off).
+# auto = lite when the computer has no Apple Silicon or NVIDIA GPU and has
+#   4 or fewer CPU threads, or 8 GB RAM or less with 4 or fewer cores.
+# Any setting you put in clipper.yaml still wins over the lite values.
+performance: auto
+
+# How many clips to make per video when you don't say a number.
+clips_per_video: 5
+
+# Shortest and longest clip length, in seconds.
+min_seconds: 20
+max_seconds: 60
+
+# ---------------------------------------------------------------------
+# Download
+# ---------------------------------------------------------------------
+# Highest video quality to download (1080 is plenty for 9:16 clips).
+max_height: 1080
+
+# ---------------------------------------------------------------------
+# Speech-to-text (Whisper, runs on your computer)
+# ---------------------------------------------------------------------
+# Model size: tiny, base, small, medium, large-v3, distil-large-v3.
+# Bigger = more accurate but slower. "small" is a good balance.
+# For videos over 1 hour on a laptop, "base" is much faster.
+whisper_model: small
+
+# Beam size when Whisper runs on an NVIDIA GPU or the CPU. 1 = greedy decoding:
+# noticeably faster, slightly less accurate. (The Mac GPU backend ignores this.)
+whisper_beam_size: 5
+
+# CPU threads for Whisper: auto (all of them) or a number.
+whisper_threads: auto
+
+# Run Whisper and ffmpeg below normal priority so the computer stays responsive.
+low_priority: false
+
+# Where Whisper runs: auto, mlx, cuda or cpu.
+# auto = the Mac's GPU on Apple Silicon (mlx-whisper), an NVIDIA GPU if found, else the CPU.
+whisper_device: auto
+
+# Spoken language code (en, es, pt, de, fr, ...). Leave empty to auto-detect.
+language:
+
+# ---------------------------------------------------------------------
+# Vertical framing (1080x1920, 30 fps)
+# ---------------------------------------------------------------------
+# Output shape. Keep the quotes (without them YAML reads 4:5 as a number).
+#   "9:16" = 1080x1920, full-screen TikTok / Reels / Shorts (default)
+#   "4:5"  = 1080x1350, Instagram and Facebook feed posts
+#   "1:1"  = 1080x1080, square feed posts, LinkedIn, X
+# Face, blur and split framing, zoom and caption position all adapt to it.
+aspect: "9:16"
+
+# face  = follow the speaker's face (best for podcasts / interviews)
+# blur  = whole frame in the middle with a blurred copy behind it
+# split = facecam on top, gameplay below (best for streams)
+reframe: face
+
+face:
+  # How often to look for faces, in seconds.
+  sample_every: 0.5
+  # If faces are found in less than this share of samples, use "blur".
+  min_face_ratio: 0.3
+  # Ignore speaker moves shorter than this (seconds) to avoid jumpy crops.
+  min_shot_seconds: 2.0
+  # How faces are found and who gets framed:
+  #   auto = frame the person who is talking: a small face model (YuNet,
+  #          0.2 MB, downloads once) finds faces and mouths, mouth movement is
+  #          matched with the words (and the speaker labels when diarization is
+  #          on), the camera moves smoothly and cuts when the speaker changes.
+  #   haar = the older, simpler detector: the biggest face, cuts only. Lite
+  #          mode uses this. auto falls back to it if the model can't be used.
+  detector: auto
+  # Fastest sideways camera move, as a share of the picture width per second.
+  max_pan_speed: 0.6
+  # Rapid back-and-forth between two people: show both faces stacked
+  # (top/bottom) instead of cutting between them. auto or off. Only for tall
+  # formats (9:16, 4:5).
+  two_speaker: auto
+
+split:
+  # Boxes are [left, top, width, height] as fractions of the source frame
+  # (0.0 to 1.0). Use "clipper_cli.py frame <folder>" to get a screenshot
+  # with a grid so you can read these numbers off.
+  facecam_box: [0.0, 0.0, 0.25, 0.30]
+  gameplay_box: [0.0, 0.0, 1.0, 1.0]
+  # How much of the vertical frame the facecam takes (0.35 = top 35%).
+  facecam_share: 0.35
+
+# Background blur strength for "blur" mode (and the face fallback).
+blur_strength: 25
+
+# ---------------------------------------------------------------------
+# Captions (burned into the video)
+# ---------------------------------------------------------------------
+captions:
+  # bold keeps the current defaults; minimal and boxed provide alternative styles.
+  preset: bold
+  enabled: true
+  # false = don't burn captions into the video. Every clip still gets an .srt
+  # file next to it (clips/<name>.srt) to upload as the platform's own captions.
+  burn: true
+  font: Arial
+  font_size: 82
+  bold: true
+  uppercase: true
+  # Words shown at once. 2-4 reads best on phones.
+  words_per_line: 3
+  # Start a new line when the speaker pauses longer than this (seconds).
+  pause_break: 0.6
+  # Vertical position of the caption, as a share of the height from the top.
+  # 0.70 = a bit below the middle (clear of TikTok's buttons and text).
+  position_y: 0.70
+  # Colors as #RRGGBB.
+  color: "#FFFFFF"
+  highlight_color: "#FFE600"
+  # Highlight numbers and extra words in a different color. Empty = off, so
+  # the default look is unchanged; set a color to enable, e.g. "#00E5FF".
+  keyword_color: ""
+  keywords: []   # extra words to always highlight (whole words, case-insensitive)
+  outline_color: "#000000"
+  outline: 7
+  shadow: 2
+  # Color the word being spoken right now (karaoke style).
+  karaoke: true
+
+# ---------------------------------------------------------------------
+# Hook headline (a short title at the top for the first few seconds)
+# ---------------------------------------------------------------------
+# White text on a colored box near the top of the clip, e.g. "He quit on
+# day one". The text is the moment's "headline" (the AI writes it: a
+# curiosity hook, not a spoiler), or the clip's title when there is none.
+# Burned in with the captions, so it costs no extra rendering time.
+headline:
+  enabled: false
+  # How long it stays on screen (seconds).
+  seconds: 3.0
+  font: Arial
+  font_size: 66
+  bold: true
+  uppercase: false
+  text_color: "#FFFFFF"
+  box_color: "#E11D48"
+  # Space between the text and the edge of the box (pixels).
+  box_padding: 18
+  # Vertical position of the top of the headline, as a share of the height
+  # from the top. 0.12 = clear of the phone's status bar and app header.
+  position_y: 0.12
+  # Longer headlines wrap to a second line; anything past 2 lines is cut ("…").
+  max_chars_per_line: 22
+  # Fade-out at the end (seconds).
+  fade_out: 0.3
+
+# ---------------------------------------------------------------------
+# Tighter clips (filler words and long pauses)
+# ---------------------------------------------------------------------
+# Cuts "um", "uh" and long pauses inside each clip so it plays faster.
+# Multi-word fillers ("you know", "I mean") are only cut when there is a
+# pause or comma on both sides, so "you know what happened" stays.
+# Captions follow the cuts automatically.
+tighten:
+  enabled: true
+  filler_words: [um, uh, erm, uhm, umm, you know, I mean, sort of, kind of]
+  # Pauses longer than this (seconds) are shortened to it.
+  max_pause: 0.45
+  # Never leave a piece of video shorter than this (seconds) between two cuts.
+  min_keep: 0.25
+  # Don't cut anything in the first N seconds (0 = the hook may be tightened too).
+  protect_first_seconds: 0
+
+# ---------------------------------------------------------------------
+# Zoom punch-ins
+# ---------------------------------------------------------------------
+# auto = a quick, smooth zoom-in (about 12%, held for half a second) when
+# the speaker gets loud, raises their voice, says a strong word ("never",
+# "insane", "!") or the room laughs or claps. At most one every 4 seconds
+# and never in the first second. Works in face, blur and split mode (in
+# split mode only the facecam zooms). off = no punch-ins. Lite mode turns
+# this off; set it to auto in clipper.yaml to keep it on a slow computer.
+zoom_punch: auto
+
+# ---------------------------------------------------------------------
+# Cold open and loop endings (both off unless you turn them on)
+# ---------------------------------------------------------------------
+# Cold open: the clip starts with its strongest line (2-6 seconds from
+# later in the clip), hard-cuts back to the beginning and then plays in
+# full, so that line is heard twice. The clip gets 2-6 s longer.
+#   auto = the AI may add one when the best line is more than 5 s in
+#   off  = never (any "cold_open" in moments.json is ignored)
+cold_open: off
+
+# Loop endings: for clips the AI marks with "loop": true, the end moves
+# (at most 3 s) to a sentence end followed by a pause, preferring endings
+# that lead back into the first line (a question, "and he said..."). The
+# usual 0.5 s of padding after the last word becomes 0.15 s (faded out)
+# and the padding before the first word 0.1 s, so when the video replays,
+# the last frame cuts cleanly into the first.
+#   auto = the AI may ask for a loop ending
+#   off  = never (any "loop" in moments.json is ignored)
+loop_endings: off
+
+# ---------------------------------------------------------------------
+# Anti-spam variation
+# ---------------------------------------------------------------------
+# Platforms flag accounts that post identical-looking templates. When on,
+# every clip gets slightly different caption size/position and a tiny zoom,
+# and captions/hashtags are rotated so no two posts read the same.
+variation:
+  enabled: true
+  font_size_jitter: 0.08    # up to +/- 8% caption size
+  position_jitter: 0.03     # up to +/- 3% of the height
+  zoom_max: 1.04            # random zoom between 1.00 and this
+
+# ---------------------------------------------------------------------
+# Learning your taste from review edits ("clipper_cli.py profile")
+# ---------------------------------------------------------------------
+# What you approve, reject and adjust in the review editor is kept in a
+# profile on this computer only (<data folder>/profile/). It is used to:
+# - move new clips' start/end by your typical adjustment before they are
+#   snapped to sentences (never more than max_trim_prior seconds);
+# - show the AI a short "This user's taste" note with a few of your
+#   approved and rejected clips when it picks moments.
+# "clipper_cli.py profile --reset" deletes it.
+taste:
+  enabled: true          # false = record nothing new and use nothing
+  trim_prior: true       # apply your typical start/end adjustment
+  max_trim_prior: 1.5    # seconds, at most 1.5
+  min_samples: 3         # reviewed clips needed before the adjustment is used
+  examples: 12           # approved/rejected examples shown to the AI (at most 20)
+
+# ---------------------------------------------------------------------
+# Review editor ("clipper_cli.py review <folder>")
+# ---------------------------------------------------------------------
+# A small web server on your own computer only (127.0.0.1) that lets you
+# adjust, approve/reject and re-render clips in the browser.
+review:
+  port: 0               # 0 = any free port; set a number for a fixed link
+  open_browser: true    # open the page automatically
+
+# ---------------------------------------------------------------------
+# Video encoding
+# ---------------------------------------------------------------------
+video:
+  # libx264 = CPU (best quality per MB). auto = a hardware encoder if one works
+  # (NVIDIA h264_nvenc, Intel h264_qsv, AMD h264_amf, Mac h264_videotoolbox),
+  # else libx264. Or name one of those encoders directly.
+  encoder: libx264
+  fps: 30
+  crf: 20             # lower = better quality, bigger file (18-23 is good)
+  preset: veryfast    # libx264 only: ultrafast/superfast/veryfast/fast/medium (slower = smaller file)
+  audio_bitrate: 160k
+  # Make every clip equally loud (-16 LUFS, the level TikTok/Reels/Shorts
+  # play at), so quiet and shouty moments sound alike. Costs almost nothing.
+  normalize_audio: true
+
+# ---------------------------------------------------------------------
+# Self-check after rendering (qa.json; "clipper_cli.py qa <folder>")
+# ---------------------------------------------------------------------
+# Every finished clip is checked before you see it: black or frozen picture,
+# long silence, loudness, sound/picture length, captions (late start, too many
+# lines, out of sync), face cut off by the crop, and campaign words. Problems
+# show in the terminal, clips.json and review.html, each with a suggested fix.
+# Nothing is changed or deleted. Skip it once with --no-qa.
+qa:
+  enabled: true
+  black_seconds: 1.0      # black picture longer than this is flagged
+  freeze_seconds: 1.0     # a frozen picture longer than this is flagged
+  silence_seconds: 1.5    # silence longer than this is flagged
+  silence_db: -45         # quieter than this counts as silence (dB)
+  loudness_target: -16    # LUFS; clips further off than the tolerance are flagged
+  loudness_tolerance: 3
+  face_cutoff_max: 0.2    # face crop: flag when the face sticks out of the frame this share of the clip
+  first_caption_max: 0.5  # seconds before the first caption must appear
+  max_caption_lines: 2    # caption lines allowed on screen at once
+
+# ---------------------------------------------------------------------
+# Signal map (signals.json, made during prepare)
+# ---------------------------------------------------------------------
+# Extra per-second clues that help pick moments: how fast people talk,
+# pitch, loudness, laughter/applause/cheering/music, and scene cuts.
+# They show up as marks in the transcript (😂 LAUGH, 👏 APPLAUSE, ⚡ FAST,
+# ↑ PITCH, ✂ CUT) and feed the no-AI heuristic. Lite mode turns off
+# audio_events and motion (the heavier ones).
+signals:
+  enabled: true
+  # Words per second (from the transcript). Very cheap.
+  speech_rate: true
+  # Voice pitch from the audio (a few seconds per hour of video).
+  pitch: true
+  # Loudness changes (reuses the loudness step). Very cheap.
+  energy: true
+  # Laughter, applause, cheering and music, recognised by a small AI model
+  # that runs on your computer. The model (7 MB) downloads once into the
+  # data folder. If it can't, laughter is read from the transcript instead.
+  audio_events: true
+  # How sure the model must be (0-1) before a sound counts as an event.
+  event_threshold: 0.4
+  # Scene cuts (camera switches). Reads through the whole video once at low
+  # resolution: about 2 minutes per hour of 1080p video on a recent laptop,
+  # longer on older ones.
+  scene_cuts: true
+  # Scene-change score (0-100) that counts as a cut. Lower = more cuts.
+  scene_threshold: 10
+  # How much the picture moves each second (found while looking for cuts).
+  motion: true
+  # Speaker changes per minute (needs diarization below). Rapid back-and-forth
+  # is marked ⇄ BACK-AND-FORTH in the transcript.
+  turn_rate: true
+
+# ---------------------------------------------------------------------
+# Who is speaking (speaker diarization, made during prepare)
+# ---------------------------------------------------------------------
+# Tells the voices apart so the transcript shows "S1: ...", "S2: ..." when
+# the speaker changes. Runs on your computer with a small voice model
+# (27 MB, downloads once into the data folder; about 2 minutes per hour of
+# speech on a recent laptop). Nothing to install, no account or token.
+#   auto = on, except in lite mode
+#   on   = always (also in lite mode)
+#   off  = never
+diarization: auto
+# How many people talk in your videos, if you know it (0 = detect it).
+# Set this if two people get the same label, or one person gets two.
+speakers: 0
+
+# Candidate shortlist (the "candidates" command, and the no-AI heuristic).
+candidates:
+  # Clips that change subject halfway lose points. How sentences are compared:
+  #   auto   = a small AI model on your computer (23 MB, downloads once);
+  #            word overlap in lite mode or if the model can't load
+  #   minilm = always try the model;  tfidf = word overlap only (no download)
+  #   off    = don't check for topic changes
+  topic_model: auto
+
+# ---------------------------------------------------------------------
+# Moment picking when running the script OUTSIDE Claude Code
+# ---------------------------------------------------------------------
+# Inside Claude Code, Claude picks the moments itself (no API key needed).
+# Standalone ("clipper_cli.py run ...") can use:
+#   heuristic = no AI, uses loudness + keywords (free, offline)
+#   groq / gemini / openai = an LLM through an OpenAI-compatible API
+ai:
+  provider: heuristic
+  # Leave empty to use the provider default:
+  #   groq:   openai/gpt-oss-120b      (key in GROQ_API_KEY)
+  #   gemini: gemini-flash-latest      (key in GEMINI_API_KEY)
+  #   openai: gpt-5.4-mini             (key in OPENAI_API_KEY)
+  model:
+  # Name of the environment variable that holds your key (optional override).
+  api_key_env:
+  # Any other OpenAI-compatible server (e.g. a local Ollama/LM Studio).
+  base_url:
+  temperature: 0.4
+  # How the LLM picks moments:
+  #   judge   = scores a shortlist of candidates with a rubric, compares close
+  #             ones head to head, then a critic checks the picks (more requests,
+  #             about 10-25 per video, better picks)
+  #   oneshot = one request per part of the transcript (the older, cheaper way)
+  selection: judge
+
+# ---------------------------------------------------------------------
+# Campaign (usually set by a ./campaigns/<name>.yaml file instead)
+# ---------------------------------------------------------------------
+campaign:
+  name:
+  brief:
+  required_mentions: []   # e.g. ["@creatorname"]
+  required_hashtags: []   # e.g. ["#sponsored", "#brandname"]
+  extra_hashtags: []      # nice-to-have tags, rotated per post
+  banned_words: []        # moments containing these are skipped
+  required_terms: []      # words the captions must show, e.g. ["BrandName"] (checked after rendering)
+
+# ---------------------------------------------------------------------
+# Posting schedule (used for post_queue.csv; nothing is posted for you)
+# ---------------------------------------------------------------------
+schedule:
+  platforms: [tiktok, instagram, youtube]
+  posts_per_day: 3
+  first_post_hour: 10       # 24h clock, your local time
+  hours_between_posts: 4
+
+# ---------------------------------------------------------------------
+# Analytics import ("clipper_cli.py analytics import <export file>")
+# ---------------------------------------------------------------------
+# Reads only files you export yourself from YouTube Studio, TikTok Studio or
+# Meta Business Suite. Nothing logs in to or scrapes the platforms. Results are
+# kept on this computer in <data folder>/profile/analytics.json.
+analytics:
+  # Where imported results are kept. Empty = <data folder>/profile/analytics.json
+  # (shared by all your projects). Set a file path to keep one per project.
+  store:
+  # Folder that holds your clip folders, searched when matching posts to clips.
+  root: clips-output
+  # How alike (0-1) a post's caption/title must be to a clip's title or captions
+  # to match automatically. Lower = more automatic matches, more mistakes.
+  match_threshold: 0.6
+  # The best clip must beat the second best by this much, or the row is left for
+  # you to link by hand.
+  match_margin: 0.05
+  # The report only shows feature correlations with at least this many posts.
+  min_samples: 30
+  # Exports change their column names. Add yours here if a column isn't found,
+  # per platform and field. Fields: post_id, title, url, published,
+  # post_duration, views, avg_watch_seconds, avg_pct_viewed, completion_rate,
+  # likes, shares, comments, follows, saves, reach. Example:
+  #   columns:
+  #     tiktok:
+  #       views: "Video Views"
+  #       completion_rate: ["Watched full video", "Full watch rate"]
+  columns: {}

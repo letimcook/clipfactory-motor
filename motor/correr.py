@@ -1,0 +1,90 @@
+"""ClipFactory: executa um trabalho de clipping no runner público.
+
+Entrada: CF_PACOTE (base64) = JSON comprimido e cifrado (AES-256-CBC, PBKDF2, chave CF_CHAVE), com
+    {"trabalho": "...", "fonte": "<url ou url de release>", "inicio": "1:00:00", "fim": "1:10:00",
+     "clips": 3, "ia": "heuristic|groq|gemini", "perfil": "gaming", "idioma": "en",
+     "min_s": 20, "max_s": 60, "reframe": "face|blur|split", "facecam": "x,y,w,h", "gameplay": "x,y,w,h",
+     "campanha": {... formato campaigns/<nome>.yaml do Mocdew ...}}
+Saída: saida.bin = tar cifrado com os clips, os JSON de análise, o registo e tempos.json.
+
+Os registos públicos mostram apenas o código de saída e a duração: o motor escreve para um ficheiro.
+"""
+import base64
+import gzip
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import time
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+MOCDEW = RAIZ / "vendor" / "mocdew" / "scripts"
+TRAB = RAIZ / "_trabalho"
+SAIDA = TRAB / "saida"
+PERFIS = RAIZ / "perfis"
+
+
+def openssl(args, dados):
+    r = subprocess.run(["openssl", "enc", *args, "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-pass", "env:CF_CHAVE"],
+                       input=dados, capture_output=True)
+    if r.returncode:
+        sys.exit("openssl falhou (chave errada ou pacote corrompido)")
+    return r.stdout
+
+
+def perfil(nome):
+    """Valores por omissão do perfil de edição (perfis/<nome>.json); o pacote sobrepõe-se."""
+    f = PERFIS / f"{nome or 'auto'}.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
+
+def argumentos(p, pasta):
+    a = ["run", p["fonte"], "--out", str(pasta), "--clips", str(p.get("clips", 3)), "--ai", p.get("ia", "heuristic")]
+    for chave, opc in (("inicio", "--start"), ("fim", "--end"), ("idioma", "--language"), ("min_s", "--min-seconds"),
+                       ("max_s", "--max-seconds"), ("reframe", "--reframe"), ("facecam", "--facecam-box"),
+                       ("gameplay", "--gameplay-box"), ("modelo", "--model"), ("desempenho", "--performance"),
+                       ("titulo_topo", "--headline"), ("zoom", "--zoom-punch")):
+        if p.get(chave) not in (None, ""):
+            a += [opc, str(p[chave])]
+    if p.get("campanha"):
+        a += ["--campaign", "campanha"]
+    return a
+
+
+def main():
+    if not os.environ.get("CF_CHAVE"):
+        sys.exit("falta o segredo CF_CHAVE")
+    TRAB.mkdir(exist_ok=True)
+    SAIDA.mkdir(exist_ok=True)
+    pacote = json.loads(gzip.decompress(openssl(["-d"], base64.b64decode(os.environ["CF_PACOTE"]))))
+    p = {**perfil(pacote.get("perfil")), **pacote}
+    # o Mocdew lê ./campaigns/<nome>.yaml a partir da pasta corrente: escreve-se em JSON (YAML válido)
+    if p.get("campanha"):
+        (TRAB / "campaigns").mkdir(exist_ok=True)
+        (TRAB / "campaigns" / "campanha.yaml").write_text(json.dumps(p["campanha"], ensure_ascii=False), encoding="utf-8")
+    pasta = TRAB / "clips"
+    t0 = time.time()
+    env = {**os.environ, "PYTHONPATH": str(MOCDEW), "PYTHONUNBUFFERED": "1"}
+    with open(SAIDA / "motor.log", "w", encoding="utf-8") as log:
+        r = subprocess.run([sys.executable, "-c", "import sys; from clipper.cli import main; sys.exit(main(sys.argv[1:]))",
+                            *argumentos(p, pasta)], cwd=TRAB, env=env, stdout=log, stderr=subprocess.STDOUT)
+    segundos = round(time.time() - t0)
+    (SAIDA / "nuvem.json").write_text(json.dumps({"codigo": r.returncode, "segundos": segundos,
+                                                  "trabalho": p.get("trabalho", "")}), encoding="utf-8")
+    with tarfile.open(TRAB / "saida.tar", "w") as t:
+        for f in SAIDA.iterdir():
+            t.add(f, arcname=f.name)
+        if pasta.exists():
+            for f in pasta.rglob("*"):
+                if f.is_file() and f.suffix in (".mp4", ".json", ".csv", ".txt", ".srt", ".ass", ".jpg", ".png", ".log") \
+                        and f.name not in ("audio.wav",) and f.stat().st_size < 400 * 1024 * 1024:
+                    t.add(f, arcname="clips/" + str(f.relative_to(pasta)).replace("\\", "/"))
+    (RAIZ / "saida.bin").write_bytes(openssl(["-e", "-salt"], (TRAB / "saida.tar").read_bytes()))
+    print(f"trabalho terminou com código {r.returncode} em {segundos} s")  # só isto fica no registo público
+    return 0 if r.returncode == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

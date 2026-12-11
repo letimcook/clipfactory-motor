@@ -1,0 +1,59 @@
+# ClipFactory: um trabalho de clipping. Só arranca por ordem do repositório privado clipfactory-estado
+# (workflow_dispatch com token do dono). Entrada e saída vão cifradas; os registos não mostram a fonte.
+name: motor
+run-name: motor ${{ inputs.trabalho }}
+on:
+  workflow_dispatch:
+    inputs:
+      trabalho:
+        description: "identificador opaco do trabalho"
+        required: true
+      pacote:
+        description: "JSON do trabalho, comprimido e cifrado (base64)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: motor-${{ inputs.trabalho }}
+  cancel-in-progress: false
+
+jobs:
+  motor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      AI_CLIPPER_HOME: ${{ github.workspace }}/.cache/ai-clipper
+      HF_HOME: ${{ github.workspace }}/.cache/hf
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: motor/requirements.txt
+      - name: Cache de modelos (Whisper, CED-tiny, YuNet)
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: modelos-v1-${{ hashFiles('motor/requirements.txt') }}
+      - name: Dependências
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu >/dev/null
+          pip install -q -r motor/requirements.txt
+      - name: Trabalho (conteúdo só cifrado)
+        env:
+          CF_CHAVE: ${{ secrets.CF_CHAVE }}
+          CF_PACOTE: ${{ inputs.pacote }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python motor/correr.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saida
+          path: saida.bin
+          retention-days: 2
+          if-no-files-found: ignore

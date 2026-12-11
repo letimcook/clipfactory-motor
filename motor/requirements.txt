@@ -1,0 +1,8 @@
+# Motor ClipFactory (Mocdew + extras). onnxruntime: CED-tiny (gargalhadas/aplausos) e YuNet usa OpenCV.
+yt-dlp[default]>=2026.12.6
+faster-whisper>=1.1.0
+opencv-python-headless>=4.8,<5
+numpy>=1.24
+pyyaml>=6.0
+requests>=2.31
+onnxruntime>=1.20

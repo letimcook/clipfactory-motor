@@ -1,0 +1,37 @@
+/* Clipsmith review editor: only loaded when review.html is served by `clipper_cli.py review`. */
+#ed-bar{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:10px 16px}
+#ed-bar .in{max-width:1200px;margin:auto;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#ed-bar progress{width:180px}
+#ed-bar .msg{color:var(--muted);font-size:14px}
+#ed-bar .err{color:var(--warn)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+.ed{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;display:grid;gap:10px}
+.ed-h{font-weight:600}
+.ed-part{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.ed-part .lab{min-width:46px;color:var(--muted);font-size:13px}
+.ed-t{display:inline-flex;gap:3px;align-items:center}
+.ed-t b{font-variant-numeric:tabular-nums;min-width:62px;text-align:center;font-weight:600}
+.ed-t button,.ed-part button{padding:2px 7px;font-size:13px}
+.ed-len{color:var(--muted);font-size:13px}
+.ed-strip{max-height:150px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:14px;line-height:1.9}
+.ed-strip span{cursor:pointer;padding:1px 2px;border-radius:3px}
+.ed-strip .out{color:var(--muted);opacity:.55}
+.ed-strip .in{background:rgba(10,124,255,.12)}
+.ed-strip .cut{background:rgba(181,71,8,.12);text-decoration:line-through}
+.ed-strip .co{box-shadow:inset 0 -2px 0 var(--accent)}
+.ed-loop{font-size:14px}
+.ed-h .ed-len{margin-left:8px;font-weight:400}
+.ed-strip .gap{color:var(--muted);padding:0 6px}
+.ed label.blk{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.ed input[type=text],.ed textarea,.ed select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+.ed textarea{min-height:44px;resize:vertical}
+.ed-dec{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ed-dec .on-ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.ed-dec .on-no{background:var(--warn);border-color:var(--warn);color:#fff}
+.ed-foot{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ed-msg{font-size:13px;color:var(--muted)}
+.ed-msg.err{color:var(--warn)}
+.card.ed-rejected{opacity:.6}
+.card.ed-approved{border-color:var(--ok)}
+.ed-badge{font-size:12px;border-radius:5px;padding:1px 6px;margin-left:6px;border:1px solid var(--line);color:var(--muted)}
