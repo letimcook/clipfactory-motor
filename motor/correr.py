@@ -132,6 +132,19 @@ def main():
     segundos = round(time.time() - t0)
     tempos["mocdew_s"] = segundos - tempos["descarga_s"]
     t1 = time.time()
+    # acabamento @ceejaro (caixa de contexto, legendas palavra a palavra, faixa central, crédito); nunca bloqueia
+    if r.returncode == 0 and p.get("acabamento", "ceejaro") and (pasta / "clips.json").exists():
+        try:
+            sys.path.insert(0, str(Path(__file__).parent))
+            from acabamento import acabar
+            with open(SAIDA / "acabamento.log", "w", encoding="utf-8") as lg:
+                import contextlib
+                with contextlib.redirect_stdout(lg):
+                    acabar(pasta, p.get("canal") or "", p.get("titulo_fonte") or "")
+        except Exception as e:  # noqa: BLE001
+            (SAIDA / "acabamento_erro.txt").write_text(repr(e)[:2000], encoding="utf-8")
+    tempos["acabamento_s"] = round(time.time() - t1)
+    t1 = time.time()
     previas(pasta)
     tempos["previas_s"] = round(time.time() - t1)
     (SAIDA / "nuvem.json").write_text(json.dumps({"codigo": r.returncode, "segundos": segundos, "tempos": tempos,
