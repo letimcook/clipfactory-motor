@@ -53,6 +53,20 @@ def argumentos(p, pasta):
     return a
 
 
+def previas(pasta):
+    """Prévia 720p (< 48 MB) de cada clip para o Telegram, que recusa vídeos de bots acima de 50 MB."""
+    for mp4 in list(pasta.rglob("*.mp4")) if pasta.exists() else []:
+        if mp4.name.startswith("previa_"):
+            continue
+        prev = mp4.with_name("previa_" + mp4.name)
+        for crf in (26, 30, 34):
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(mp4), "-vf", "scale=720:-2", "-c:v", "libx264",
+                            "-crf", str(crf), "-preset", "veryfast", "-c:a", "aac", "-b:a", "128k",
+                            "-movflags", "+faststart", str(prev)])
+            if prev.exists() and prev.stat().st_size < 48 * 1024 * 1024:
+                break
+
+
 def main():
     if not os.environ.get("CF_CHAVE"):
         sys.exit("falta o segredo CF_CHAVE")
@@ -71,6 +85,7 @@ def main():
         r = subprocess.run([sys.executable, "-c", "import sys; from clipper.cli import main; sys.exit(main(sys.argv[1:]))",
                             *argumentos(p, pasta)], cwd=TRAB, env=env, stdout=log, stderr=subprocess.STDOUT)
     segundos = round(time.time() - t0)
+    previas(pasta)
     (SAIDA / "nuvem.json").write_text(json.dumps({"codigo": r.returncode, "segundos": segundos,
                                                   "trabalho": p.get("trabalho", "")}), encoding="utf-8")
     with tarfile.open(TRAB / "saida.tar", "w") as t:

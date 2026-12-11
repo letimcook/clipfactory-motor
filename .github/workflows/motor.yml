@@ -57,3 +57,6 @@ jobs:
           path: saida.bin
           retention-days: 2
           if-no-files-found: ignore
+      - name: Avisar o bot
+        if: always() && vars.CF_WORKER_URL != ''
+        run: curl -s -m 20 "${{ vars.CF_WORKER_URL }}/motor" >/dev/null || true
