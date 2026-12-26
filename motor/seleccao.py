@@ -165,7 +165,7 @@ def arco(pico: int, e: np.ndarray, fr: list[dict], t0: float, mn: float, mx: flo
 
 
 # ------------------------------------------------------------------ selecção
-def escolher(transcript: dict, sig: dict, loud: dict, n=3, mn=50.0, mx=120.0, piso=6.5, extra=None) -> list[dict]:
+def escolher(transcript: dict, sig: dict, loud: dict, n=3, mn=50.0, mx=120.0, piso=6.5, extra=None, todos=False) -> list[dict]:
     ws = palavras(transcript)
     fr = frases(ws)
     t0 = float(sig["start"])
@@ -203,7 +203,9 @@ def escolher(transcript: dict, sig: dict, loud: dict, n=3, mn=50.0, mx=120.0, pi
         if len(escolhidos) >= n * 3:
             break
     escolhidos.sort(key=lambda c: -c["score"])
-    bons = [c for c in escolhidos if c["score"] >= piso][:n]
+    bons = [c for c in escolhidos if c["score"] >= piso]
+    if not todos:                                   # todos=True: candidatos a mais, para a IA escolher (decidir.py)
+        bons = bons[:n]
     for c in bons:
         c["title"], c["captions"] = titulo(c["texto"], c["pico"], ws)
         c["reason"] = f"sem IA: pico em {c['pico']:.0f}s ({', '.join(c['porque']) or 'energia'})"

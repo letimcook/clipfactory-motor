@@ -1520,32 +1520,24 @@ def selection_style(cfg: dict) -> str:
 
 
 def local_pick(transcript: dict, loud: dict, cfg: dict, n: int, signals: dict | None) -> list[dict]:
-    """ClipFactory: selecção sem IA externa (motor/seleccao.py: arco preparação -> pico -> reacção).
-    A IA externa, se houver chave, só melhora os títulos; se falhar, ficam os títulos automáticos."""
+    """ClipFactory: as regras (motor/seleccao.py: arco preparação -> pico -> reacção) encontram os candidatos;
+    a primeira IA grátis que responder escolhe, acerta os cortes e escreve os títulos (motor/decidir.py).
+    Se nenhuma responder, ficam os melhores das regras, com os títulos automáticos."""
     import seleccao
     if not signals:
         log("No signals.json; using the no-AI heuristic.")
         return heuristic_pick(transcript, loud, cfg, n, signals, None)
     ms = seleccao.escolher(transcript, signals, loud or {}, n=n, mn=float(cfg["min_seconds"]),
-                           mx=float(cfg["max_seconds"]), piso=float(cfg.get("min_score") or 0))
+                           mx=float(cfg["max_seconds"]), piso=float(cfg.get("min_score") or 0), todos=True)[:max(6, n)]
+    try:
+        import decidir
+        ms = decidir.rever(ms, transcript, signals, n, float(cfg["min_seconds"]), float(cfg["max_seconds"]))
+    except Exception as e:  # noqa: BLE001 — a IA nunca pára o trabalho
+        log(f"AI review failed ({type(e).__name__}); keeping the rule-based picks.")
+        ms = ms[:n]
     for m in ms:
         m["keep_times"] = True                   # as fronteiras do arco já estão em frases: não reencaixar
     log(f"Local selection: {len(ms)} moment(s): " + ", ".join(f"{fmt_time(m['start'])} [{m['score']}]" for m in ms))
-    prov = next((o for o in ("groq", "gemini") if os.environ.get(PROVIDERS[o]["key_env"])), None)
-    if ms and prov:
-        pedido = ("Write a short, punchy social-media title (max 7 words, no hashtags, no quotes) and 3 short post "
-                  "captions for each clip of the streamer, from its transcript. Reply ONLY a JSON array of "
-                  '{"i": <index>, "title": "...", "captions": ["...","...","..."]}.\n\n'
-                  + "\n".join(f"[{i}] {m['texto'][:700]}" for i, m in enumerate(ms)))
-        try:
-            for o in parse_json_objects(call_llm(pedido, cfg, prov)):
-                i = int(o.get("i", -1))
-                if 0 <= i < len(ms) and str(o.get("title", "")).strip():
-                    ms[i]["title"] = str(o["title"]).strip()[:80]
-                    if isinstance(o.get("captions"), list) and o["captions"]:
-                        ms[i]["captions"] = [str(c)[:200] for c in o["captions"][:3]]
-        except Exception as e:  # noqa: BLE001 — os títulos são um extra, nunca bloqueiam
-            log(f"Titles by {prov} failed ({str(e)[:120]}); keeping automatic titles.")
     for m in ms:
         m.pop("texto", None)
     return ms
